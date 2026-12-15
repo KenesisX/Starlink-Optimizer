@@ -1,0 +1,14 @@
+[Unit]
+Description=Strikeback Starlink Monitor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=__USER__
+WorkingDirectory=__DIR__
+ExecStart=__DIR__/.venv/bin/python __DIR__/app.py --config __DIR__/config.json
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

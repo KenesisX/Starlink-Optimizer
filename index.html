@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strikeback · Starlink Monitor</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{--bg:#0b0f14;--panel:#121821;--line:#1f2a36;--text:#d8e1ea;--mute:#7d8b99;--cyan:#22d3ee;--green:#34d399;--amber:#fbbf24;--red:#f87171;--violet:#a78bfa}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;align-items:center;gap:14px;padding:14px 22px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(11,15,20,.92);backdrop-filter:blur(6px);z-index:5}
+header h1{font-size:16px;margin:0;letter-spacing:.06em;text-transform:uppercase}header h1 b{color:var(--cyan)}
+.pill{padding:3px 10px;border-radius:99px;font-size:12px;border:1px solid var(--line);color:var(--mute)}
+.pill.ok{color:var(--green);border-color:#14532d}.pill.bad{color:var(--red);border-color:#7f1d1d}.pill.demo{color:var(--violet);border-color:#4c1d95}
+.sp{flex:1}button{background:var(--cyan);color:#001018;border:0;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer}
+button.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}button:disabled{opacity:.5;cursor:wait}
+main{padding:18px 22px;max-width:1400px;margin:auto;display:grid;gap:16px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.tile .k{color:var(--mute);font-size:11px;text-transform:uppercase;letter-spacing:.08em}
+.tile .v{font-size:24px;font-weight:650;margin-top:4px;font-variant-numeric:tabular-nums}.tile .s{color:var(--mute);font-size:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card h2{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);display:flex;align-items:center;gap:8px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:900px){.grid2{grid-template-columns:1fr}}
+.verdict{font-size:18px;font-weight:650;padding:12px 14px;border-radius:10px;margin-bottom:12px}
+.verdict.ok{background:#052e1c;color:var(--green)}.verdict.warn{background:#2d2205;color:var(--amber)}.verdict.crit{background:#2c0b0b;color:var(--red)}
+.f{display:grid;grid-template-columns:22px 1fr;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
+.f .i{font-weight:800}.f.crit .i{color:var(--red)}.f.warn .i{color:var(--amber)}.f.ok .i{color:var(--green)}.f.info .i{color:var(--cyan)}
+.f .t{font-weight:600}.f .a{color:var(--mute);font-size:11px;text-transform:uppercase;letter-spacing:.06em;margin-left:6px}
+.f .d{color:#aab6c2;font-size:13px}.f .x{color:var(--cyan);font-size:13px;margin-top:3px}
+.chart{position:relative;height:230px}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}th{color:var(--mute);font-weight:500;font-size:11px;text-transform:uppercase}
+td:first-child,th:first-child{text-align:left}
+.g{display:inline-block;min-width:30px;text-align:center;border-radius:6px;padding:1px 6px;font-weight:700}
+.gA\+,.gA{background:#052e1c;color:var(--green)}.gB{background:#1e293b;color:var(--cyan)}.gC{background:#2d2205;color:var(--amber)}.gD,.gF{background:#2c0b0b;color:var(--red)}
+.seg{display:flex;gap:4px}.seg button{padding:4px 10px;font-size:12px;background:transparent;color:var(--mute);border:1px solid var(--line)}
+.seg button.on{color:var(--text);border-color:var(--cyan)}
+.err{color:var(--red);font-size:13px}.mute{color:var(--mute)}
+.phase{font-size:13px;color:var(--amber)}
+.checklist li{margin:6px 0;color:#aab6c2}.checklist code{background:#0b0f14;padding:1px 5px;border-radius:4px;color:var(--cyan)}
+</style>
+</head>
+<body>
+<header>
+  <h1><b>Strikeback</b> · Starlink Monitor</h1>
+  <span id="dishPill" class="pill">dish …</span>
+  <span id="routerPill" class="pill">router …</span>
+  <span id="demoPill" class="pill demo" hidden>DEMO DATA</span>
+  <span class="sp"></span>
+  <span id="phase" class="phase"></span>
+  <button class="ghost" onclick="location.href='/api/export.csv'">Export CSV</button>
+  <button id="testBtn" onclick="runTest()">Run speed test</button>
+</header>
+<main>
+  <section class="tiles">
+    <div class="tile"><div class="k">Dish latency</div><div class="v" id="tLat">–</div><div class="s">PoP ping</div></div>
+    <div class="tile"><div class="k">Drop rate</div><div class="v" id="tDrop">–</div><div class="s">packet loss</div></div>
+    <div class="tile"><div class="k">Down now</div><div class="v" id="tDown">–</div><div class="s">whole house</div></div>
+    <div class="tile"><div class="k">Up now</div><div class="v" id="tUp">–</div><div class="s">whole house</div></div>
+    <div class="tile"><div class="k">Obstructed</div><div class="v" id="tObs">–</div><div class="s" id="tObsNow">sky view</div></div>
+    <div class="tile"><div class="k">SQM shaper</div><div class="v" id="tShp">–</div><div class="s" id="tShpS">down / up Mbps</div></div>
+    <div class="tile"><div class="k">Last test</div><div class="v" id="tTest">–</div><div class="s" id="tTestS">down / up · grade</div></div>
+    <div class="tile"><div class="k">Uptime</div><div class="v" id="tUp2">–</div><div class="s" id="tFw">firmware</div></div>
+  </section>
+
+  <section class="card" id="diagCard">
+    <h2>Where's the bottleneck? <span class="sp"></span><span class="mute" id="diagTime"></span></h2>
+    <div id="verdict" class="verdict">Analyzing…</div>
+    <div id="findings"></div>
+    <div id="liveErr" class="err"></div>
+  </section>
+
+  <section class="card">
+    <h2>History <span class="sp"></span>
+      <span class="seg" id="range">
+        <button data-h="6">6h</button><button data-h="24" class="on">24h</button><button data-h="72">3d</button><button data-h="168">7d</button>
+      </span></h2>
+    <div class="grid2">
+      <div><div class="mute">Latency (ms) &amp; drop rate (%)</div><div class="chart"><canvas id="cLat"></canvas></div></div>
+      <div><div class="mute">Throughput through the dish (Mbps) &amp; SQM shaper rate</div><div class="chart"><canvas id="cThr"></canvas></div></div>
+    </div>
+  </section>
+
+  <section class="grid2">
+    <div class="card"><h2>Speed tests (7 days)</h2><div class="chart"><canvas id="cTests"></canvas></div></div>
+    <div class="card"><h2>By hour of day (7-day average)</h2><div class="chart"><canvas id="cHour"></canvas></div></div>
+  </section>
+
+  <section class="grid2">
+    <div class="card"><h2>Recent tests</h2>
+      <table><thead><tr><th>When</th><th>Down</th><th>Up</th><th>Idle ms</th><th>Busy ms</th><th>Grade</th><th>Other traffic</th></tr></thead>
+      <tbody id="testRows"></tbody></table>
+    </div>
+    <div class="card"><h2>Quick fix checklist</h2>
+      <ol class="checklist">
+        <li>Starlink app → <b>Obstructions</b>: clear map = no drops.</li>
+        <li>Starlink app → <b>Speed test</b>: compare "Starlink" vs "device" speed.</li>
+        <li>Bypass mode on + your own router; WAN linked at <b>1000 Mbps</b> (<code>router-diag.sh</code>).</li>
+        <li>SQM CAKE + cake-autorate → bufferbloat grade <b>A/A+</b>.</li>
+        <li>Wire anything that doesn't move; Wi-Fi on 5/6 GHz; mesh with Ethernet backhaul.</li>
+        <li>Flow offloading <b>off</b>, packet steering <b>on</b> (breaks/boosts SQM).</li>
+        <li>Big downloads/backups scheduled overnight (avoid 7–11 pm congestion).</li>
+        <li>Fast DNS (1.1.1.1 / 9.9.9.9), DoH optional.</li>
+      </ol>
+    </div>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const fmt=(v,d=0)=>v==null||isNaN(v)?'–':Number(v).toFixed(d);
+let hours=24, charts={};
+const C={cyan:'#22d3ee',green:'#34d399',amber:'#fbbf24',red:'#f87171',violet:'#a78bfa',mute:'#7d8b99',grid:'#1f2a36'};
+const hasChart=typeof Chart!=='undefined';
+if(hasChart){Chart.defaults.color=C.mute;Chart.defaults.borderColor=C.grid;Chart.defaults.font.size=11;Chart.defaults.animation=false;}
+const tlabel=ts=>{const d=new Date(ts*1000);return hours>24?d.toLocaleDateString([], {weekday:'short'})+' '+d.toLocaleTimeString([], {hour:'2-digit'}):d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})};
+function mk(id,cfg){if(!hasChart)return;if(charts[id])charts[id].destroy();charts[id]=new Chart($(id),cfg);}
+const baseOpts=(extra={})=>({responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+  plugins:{legend:{labels:{boxWidth:10}}},scales:{x:{ticks:{maxTicksLimit:8}},...extra}});
+function dur(s){if(!s)return '–';const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return d?`${d}d ${h}h`:h?`${h}h ${m}m`:`${m}m`}
+
+async function j(u,o){const r=await fetch(u,o);return r.json()}
+
+async function live(){
+  try{
+    const L=await j('/api/live'),d=L.dish,r=L.router;
+    $('demoPill').hidden=!L.demo;
+    if(d){
+      $('dishPill').className='pill ok';$('dishPill').textContent='dish '+(d.state||'?').toLowerCase();
+      $('tLat').textContent=fmt(d.latency_ms)+' ms';$('tDrop').textContent=fmt((d.drop_rate||0)*100,1)+'%';
+      $('tDown').textContent=fmt(d.down_bps/1e6,1);$('tUp').textContent=fmt(d.up_bps/1e6,1);
+      $('tObs').textContent=fmt((d.obstructed_frac||0)*100,2)+'%';
+      $('tObsNow').textContent=d.currently_obstructed?'⚠ blocked right now':'sky view';
+      $('tUp2').textContent=dur(d.uptime_s);$('tFw').textContent=(d.software||'').slice(0,28);
+    }else{$('dishPill').className='pill bad';$('dishPill').textContent='dish offline';}
+    $('liveErr').textContent=[L.dish_error,L.router_error].filter(Boolean).join(' · ');
+    if(r){$('routerPill').className='pill ok';$('routerPill').textContent='router '+(r.autorate||'ok');
+      $('tShp').textContent=fmt(r.dl_rate_mbps)+' / '+fmt(r.ul_rate_mbps);
+      $('tShpS').textContent=`down / up Mbps · CPU ${fmt(r.load1,2)}`;}
+    else{$('routerPill').className='pill';$('routerPill').textContent=L.config.router_url?'router offline':'router not set';}
+    const t=L.test;$('testBtn').disabled=t.running;$('phase').textContent=t.running?('⏳ '+t.phase+'…'):'';
+    if(!t.running&&window._wasRunning){refreshAll();}window._wasRunning=t.running;
+  }catch(e){$('liveErr').textContent='Monitor unreachable: '+e}
+}
+
+async function diag(){
+  const D=await j('/api/diagnose');
+  $('verdict').className='verdict '+D.verdict.level;$('verdict').textContent=D.verdict.headline;
+  const ic={crit:'✘',warn:'!',ok:'✔',info:'i'};
+  $('findings').innerHTML=D.findings.map(f=>`<div class="f ${f.level}"><div class="i">${ic[f.level]}</div><div>
+    <span class="t">${f.title}</span><span class="a">${f.area}</span><div class="d">${f.detail}</div>
+    ${f.fix&&f.level!=='ok'?`<div class="x">→ ${f.fix}</div>`:''}</div></div>`).join('');
+  $('diagTime').textContent='updated '+new Date(D.generated*1000).toLocaleTimeString();
+}
+
+async function history(){
+  const H=await j('/api/history?hours='+hours),rows=H.dish;
+  const labels=rows.map(r=>tlabel(r.t));
+  mk('cLat',{type:'line',data:{labels,datasets:[
+    {label:'Latency avg',data:rows.map(r=>r.lat),borderColor:C.cyan,pointRadius:0,borderWidth:1.5,tension:.25},
+    {label:'Latency max',data:rows.map(r=>r.lat_max),borderColor:'rgba(34,211,238,.3)',pointRadius:0,borderWidth:1},
+    {label:'Drop %',data:rows.map(r=>(r.dropr||0)*100),borderColor:C.red,pointRadius:0,borderWidth:1.2,yAxisID:'y2'}]},
+    options:baseOpts({y:{beginAtZero:true},y2:{position:'right',beginAtZero:true,grid:{display:false}}})});
+  const rmap={};(H.router||[]).forEach(x=>rmap[x.t]=x);
+  mk('cThr',{type:'line',data:{labels,datasets:[
+    {label:'Down peak',data:rows.map(r=>r.down_max),borderColor:C.green,backgroundColor:'rgba(52,211,153,.12)',fill:true,pointRadius:0,borderWidth:1.2},
+    {label:'Up peak',data:rows.map(r=>r.up_max),borderColor:C.amber,pointRadius:0,borderWidth:1.2},
+    {label:'SQM down rate',data:rows.map(r=>rmap[r.t]?.dl??null),borderColor:C.violet,borderDash:[4,3],pointRadius:0,borderWidth:1.2,spanGaps:true}]},
+    options:baseOpts({y:{beginAtZero:true}})});
+}
+
+async function tests(){
+  const T=(await j('/api/speedtests?days=7')).filter(t=>!t.error);
+  const labels=T.map(t=>new Date(t.ts*1000).toLocaleString([], {weekday:'short',hour:'2-digit'}));
+  mk('cTests',{type:'bar',data:{labels,datasets:[
+    {label:'Down Mbps',data:T.map(t=>t.down_mbps),backgroundColor:'rgba(52,211,153,.7)'},
+    {label:'Up Mbps',data:T.map(t=>t.up_mbps),backgroundColor:'rgba(251,191,36,.7)'},
+    {type:'line',label:'Busy-latency increase ms',data:T.map(t=>Math.max(t.loaded_down_ms||0,t.loaded_up_ms||0)-(t.idle_ms||0)),borderColor:C.red,pointRadius:2,borderWidth:1.2,yAxisID:'y2'}]},
+    options:baseOpts({y:{beginAtZero:true},y2:{position:'right',beginAtZero:true,grid:{display:false}}})});
+  const last=T[T.length-1];
+  if(last){$('tTest').innerHTML=`${fmt(last.down_mbps)} / ${fmt(last.up_mbps)}`;$('tTestS').innerHTML=`down / up · grade <span class="g g${last.grade}">${last.grade}</span>`;}
+  $('testRows').innerHTML=T.slice(-12).reverse().map(t=>`<tr><td>${new Date(t.ts*1000).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}</td>
+   <td>${fmt(t.down_mbps)}</td><td>${fmt(t.up_mbps,1)}</td><td>${fmt(t.idle_ms)}</td><td>${fmt(Math.max(t.loaded_down_ms||0,t.loaded_up_ms||0))}</td>
+   <td><span class="g g${t.grade}">${t.grade}</span></td><td>${fmt(t.bg_down_mbps,1)} Mbps</td></tr>`).join('')||'<tr><td colspan=7 class="mute">No tests yet</td></tr>';
+}
+
+async function hourly(){
+  const H=await j('/api/hourly');const lat=Array(24).fill(null),down=Array(24).fill(null);
+  H.dish.forEach(r=>lat[r.h]=r.lat);H.tests.forEach(r=>down[r.h]=r.down);
+  mk('cHour',{type:'bar',data:{labels:[...Array(24).keys()].map(h=>h+':00'),datasets:[
+    {label:'Avg test down Mbps',data:down,backgroundColor:'rgba(52,211,153,.6)'},
+    {type:'line',label:'Avg latency ms',data:lat,borderColor:C.cyan,pointRadius:0,borderWidth:1.5,yAxisID:'y2',tension:.3}]},
+    options:baseOpts({y:{beginAtZero:true},y2:{position:'right',beginAtZero:true,grid:{display:false}}})});
+}
+
+async function runTest(){
+  $('testBtn').disabled=true;
+  const r=await fetch('/api/test',{method:'POST'});if(!r.ok){alert((await r.json()).msg);}
+  live();
+}
+function refreshAll(){diag();history();tests();hourly();}
+document.querySelectorAll('#range button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#range button').forEach(x=>x.classList.remove('on'));b.classList.add('on');hours=+b.dataset.h;history();});
+if(!hasChart)document.querySelectorAll('.chart').forEach(c=>c.innerHTML='<div class="mute">Charts need internet (Chart.js CDN).</div>');
+live();refreshAll();setInterval(live,3000);setInterval(refreshAll,60000);
+</script>
+</body>
+</html>

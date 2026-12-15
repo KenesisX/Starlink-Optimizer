@@ -1,0 +1,12 @@
+{
+  "dish_target": "192.168.100.1:9200",
+  "port": 8088,
+  "speedtest_interval_min": 120,
+  "speedtest_seconds_down": 8,
+  "speedtest_seconds_up": 6,
+  "speedtest_max_mb": 250,
+  "router_stats_url": "http://192.168.1.1/cgi-bin/sqm-stats",
+  "sqm_max_down_mbps": 250,
+  "sqm_max_up_mbps": 35,
+  "retention_days": 30
+}
